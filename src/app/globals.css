@@ -1,0 +1,10 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root { color-scheme: dark; }
+body { @apply bg-navy-950 text-slate-100 antialiased; }
+/* ตัวเลขทั้งระบบ: tabular + ชิดขวา */
+.num { font-variant-numeric: tabular-nums; text-align: right; font-feature-settings: "tnum"; }
+input, select, textarea { @apply bg-navy-800 border border-navy-600 rounded-lg px-3 py-2 text-base w-full text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-gold/60; }
+label { @apply text-sm text-slate-400 block mb-1; }
