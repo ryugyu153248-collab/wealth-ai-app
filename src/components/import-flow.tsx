@@ -1,5 +1,6 @@
 "use client";
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
+import { ScreenshotExtractor } from "./screenshot-extractor";
 import { commitImportAction, previewImportAction, type ImportState } from "@/app/actions";
 import { Badge, Button, Card, Notice } from "./ui";
 import { fmtDateTime, TYPE_LABEL } from "@/lib/format";
@@ -10,7 +11,8 @@ const STATUS: Record<RowStatus, { label: string; tone: "gain" | "neutral" | "los
   duplicate_deleted: { label: "ซ้ำกับรายการที่ลบไว้ — ข้าม", tone: "warn" }, error: { label: "ผิดพลาด", tone: "loss" }, blocked: { label: "ทำให้ ledger ผิดกติกา", tone: "loss" },
 };
 
-export function ImportFlow({ parsers }: { parsers: { id: string; label: string; status: string; note?: string }[] }) {
+export function ImportFlow({ parsers, llmImport = false }: { parsers: { id: string; label: string; status: string; note?: string }[]; llmImport?: boolean }) {
+  const [csvText, setCsvText] = useState("");
   const [pv, previewAction, pvPending] = useActionState<ImportState, FormData>(previewImportAction, {});
   const [cm, commitAction, cmPending] = useActionState<ImportState, FormData>(commitImportAction, {});
   const preview = cm.preview ?? pv.preview;
@@ -18,6 +20,7 @@ export function ImportFlow({ parsers }: { parsers: { id: string; label: string; 
   const done = cm.ok && !cm.preview;
   return (
     <div className="space-y-4">
+      <ScreenshotExtractor enabled={llmImport} onCsv={setCsvText} />
       <Card>
         <h2 className="font-medium mb-2">1) เลือกช่องทางและไฟล์</h2>
         <form action={previewAction} className="space-y-3">
@@ -29,7 +32,8 @@ export function ImportFlow({ parsers }: { parsers: { id: string; label: string; 
               </label>
             ))}
           </div>
-          <input type="file" name="file" accept=".csv,text/csv" required />
+          <input type="file" name="file" accept=".csv,text/csv" required={!csvText} />
+          {csvText && <div><label>ข้อมูลจาก screenshot (แก้ไขได้ — ใช้แทนไฟล์)</label><textarea name="fileText" rows={8} className="font-mono text-xs" value={csvText} onChange={(e) => setCsvText(e.target.value)} /><input type="hidden" name="fileName" value="screenshot-edited.csv" /></div>}
           <div className="flex gap-2">
             <Button disabled={pvPending}>{pvPending ? "กำลังอ่าน…" : "ดูตัวอย่างก่อนบันทึก"}</Button>
             <a href="/api/template" className="inline-flex items-center rounded-lg px-4 min-h-10 text-sm bg-navy-700 hover:bg-navy-600">ดาวน์โหลด CSV template</a>

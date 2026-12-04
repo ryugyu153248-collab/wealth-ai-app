@@ -10,6 +10,7 @@ $$;
 do $$ begin
   if not exists (select 1 from pg_roles where rolname = 'anon') then create role anon nologin; end if;
   if not exists (select 1 from pg_roles where rolname = 'authenticated') then create role authenticated nologin; end if;
+  if not exists (select 1 from pg_roles where rolname = 'service_role') then create role service_role nologin bypassrls; end if;
 end $$;
 grant usage on schema public, auth to anon, authenticated;
 -- จำลอง default privileges ของ Supabase จริง: ของใหม่ใน public ให้ anon/authenticated ได้ ALL โดยอัตโนมัติ
@@ -17,7 +18,8 @@ grant usage on schema public, auth to anon, authenticated;
 alter default privileges in schema public grant all on tables to anon, authenticated;
 alter default privileges in schema public grant all on functions to anon, authenticated;
 alter default privileges in schema public grant all on sequences to anon, authenticated;
-grant execute on function auth.uid() to anon, authenticated;
+grant execute on function auth.uid() to anon, authenticated, service_role;
+grant usage on schema public to service_role;
 
 -- shim ของ Storage (เฉพาะส่วนที่ migration ใช้) เพื่อทดสอบ policy ของ bucket private
 create schema if not exists storage;

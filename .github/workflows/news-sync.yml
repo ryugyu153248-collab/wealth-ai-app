@@ -1,0 +1,12 @@
+name: news-sync
+on:
+  schedule:
+    - cron: "0 1 * * *"
+  workflow_dispatch: {}
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          curl --fail --silent --show-error -X POST "${{ secrets.APP_URL }}/api/cron/news-sync" \
+            -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}"

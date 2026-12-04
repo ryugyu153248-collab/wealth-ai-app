@@ -1,12 +1,17 @@
 "use client";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BarChart3, FileUp, History, ListOrdered, Scale, Settings, Tag } from "lucide-react";
+import { BarChart3, CalendarDays, Eye, FileUp, History, ListOrdered, Newspaper, PiggyBank, Repeat, Scale, Settings, Tag } from "lucide-react";
 import { cn } from "./ui";
 
 const items = [
   { href: "/", label: "พอร์ต", icon: BarChart3 },
   { href: "/transactions", label: "รายการ", icon: ListOrdered },
+  { href: "/dca", label: "DCA", icon: Repeat },
+  { href: "/goals", label: "เป้าหมาย", icon: PiggyBank },
+  { href: "/watchlist", label: "Watchlist", icon: Eye },
+  { href: "/news", label: "ข่าว", icon: Newspaper },
+  { href: "/calendar", label: "ปฏิทิน", icon: CalendarDays },
   { href: "/import", label: "นำเข้า", icon: FileUp },
   { href: "/reconcile", label: "กระทบยอด", icon: Scale },
   { href: "/prices", label: "ราคา", icon: Tag },

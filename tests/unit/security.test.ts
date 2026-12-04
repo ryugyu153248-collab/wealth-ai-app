@@ -28,7 +28,9 @@ describe("T40 ความปลอดภัยฝั่งโค้ด", () => 
   it("service role ถูกใช้เฉพาะใน route ฝั่ง server (ไม่ถูก import จาก client component)", async () => {
     const { execSync } = await import("node:child_process");
     const files = execSync("grep -rl SUPABASE_SERVICE_ROLE_KEY src || true").toString().trim().split("\n").filter(Boolean);
-    expect(files).toEqual(["src/app/api/cron/keepalive/route.ts"]);
+    // service role ใช้ได้เฉพาะ route ใต้ api/cron และทุกไฟล์ต้องตรวจ CRON_SECRET ด้วย authorizeCron ก่อนทำงาน
+    expect(files.sort()).toEqual(["src/app/api/cron/keepalive/route.ts", "src/app/api/cron/market-sync/route.ts", "src/app/api/cron/news-sync/route.ts"]);
+    for (const f of files) expect(readFileSync(f, "utf8")).toMatch(/authorizeCron\(req\.headers\.get\("authorization"\)/);
     for (const f of execSync("grep -rl '\"use client\"' src || true").toString().trim().split("\n").filter(Boolean))
       expect(readFileSync(f, "utf8")).not.toMatch(/SERVICE_ROLE|CRON_SECRET/);
   });

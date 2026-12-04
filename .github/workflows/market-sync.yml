@@ -1,0 +1,16 @@
+# ดึงราคาปิด/FX เข้าแคช + แจ้งเตือนรอบ DCA (ฟรีด้วย GitHub Actions)
+# แต่ละรอบดึงได้ไม่เกิน 6 symbol (ตามโควตา 8 ครั้ง/นาทีของ Twelve Data) จึงรันหลายรอบห่างกัน
+name: market-sync
+on:
+  schedule:
+    - cron: "30 22 * * 1-5"
+    - cron: "40 22 * * 1-5"
+    - cron: "50 22 * * 1-5"
+  workflow_dispatch: {}
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          curl --fail --silent --show-error -X POST "${{ secrets.APP_URL }}/api/cron/market-sync" \
+            -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}"

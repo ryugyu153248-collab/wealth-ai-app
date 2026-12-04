@@ -4,13 +4,18 @@ import { Shell } from "@/components/shell";
 import { Badge, Card, DataLabel, Money, Notice, Pnl } from "@/components/ui";
 import { StockVsFxChart } from "@/components/fx-chart";
 import { buildPortfolioView } from "@/lib/ledger/view";
-import { fmtFx, fmtMoney, fmtShares, ratio, ZERO } from "@/lib/money";
+import { dec, fmtFx, fmtMoney, fmtShares, ratio, ZERO } from "@/lib/money";
 import { fmtDateTime } from "@/lib/format";
+import { ValueVsPrincipalChart } from "@/components/value-chart";
+import { portfolioSeries } from "@/lib/planning/series";
+import { readCachedBars, readFxHistory } from "@/server/market";
+import { loadPlans } from "@/server/dca";
+import { toLedgerCa, toLedgerTx } from "@/lib/service/ledgerService";
 
 export const dynamic = "force-dynamic";
 
 export default async function Home() {
-  const { store, portfolioId, user } = await getCtx();
+  const { store, portfolioId, user, supabase } = await getCtx();
   const state = await store.load(portfolioId);
   const v = buildPortfolioView(state);
   const s = v.summary;
@@ -19,6 +24,23 @@ export default async function Home() {
   const chart = held.filter((x) => x.stockEffectThb && x.fxEffectThb).map((x) => ({
     name: sym(x.assetId), stock: x.stockEffectThb!.toNumber(), fx: x.fxEffectThb!.toNumber(), fee: x.feeEffectThb.toNumber(),
   }));
+  // กราฟมูลค่าพอร์ตเทียบเงินต้น: ใช้ราคาปิดจริงจากแคช + เรตจริงจากแคช เท่านั้น (วันที่ไม่มีข้อมูลจะถูกข้าม)
+  const heldIds = held.map((x) => x.assetId);
+  const closes = new Map<string, { date: string; close: string }[]>();
+  const dateSet = new Set<string>();
+  for (const id of heldIds) {
+    const b = await readCachedBars(supabase, sym(id));
+    if (b) { closes.set(id, b.bars.map((x) => ({ date: x.date, close: x.close }))); b.bars.forEach((x) => dateSet.add(x.date)); }
+  }
+  const firstTx = state.transactions.filter((t) => !t.deleted_at).map((t) => t.executed_at.slice(0, 10)).sort()[0];
+  const dates = [...dateSet].filter((d) => firstTx && d >= firstTx).sort().slice(-400);
+  const series = dates.length && heldIds.length
+    ? portfolioSeries({ transactions: state.transactions.map(toLedgerTx), corporateActions: state.corporate_actions.map(toLedgerCa), method: state.portfolio.cost_method, dates, closes, fx: await readFxHistory(supabase) })
+    : null;
+  const plans = await loadPlans(supabase, state);
+  const nextPlan = plans.filter((p) => p.plan.active && p.next).sort((a, b) => a.next!.localeCompare(b.next!))[0];
+  const bySector = new Map<string, import("@/lib/money").Dec>();
+  for (const x of held) { if (!x.valueThb) continue; const sec = state.assets.find((a) => a.id === x.assetId)?.sector ?? "ไม่ระบุ"; bySector.set(sec, (bySector.get(sec) ?? ZERO).plus(x.valueThb)); }
   const totalHeld = held.reduce((a, x) => a.plus(x.valueThb ?? ZERO), ZERO);
 
   return (
@@ -56,8 +78,29 @@ export default async function Home() {
 
       <Card>
         <p className="text-sm text-slate-400">รอบ DCA ถัดไป</p>
-        <p className="mt-1 text-slate-300">ยังไม่มีแผน DCA — ฟีเจอร์แผน DCA/แจ้งเตือนรอบซื้ออยู่ในเฟส 2</p>
+        {nextPlan
+          ? <p className="mt-1 text-slate-200">{nextPlan.plan.symbol} • <span className="num">{fmtMoney(dec(nextPlan.plan.amount_thb))} ฿</span> • วันที่ <span className="num">{nextPlan.next}</span> <Link className="underline text-gold ml-2" href="/dca">ดูแผน</Link></p>
+          : <p className="mt-1 text-slate-300">ยังไม่มีแผน DCA — <Link className="underline text-gold" href="/dca">สร้างแผน</Link></p>}
       </Card>
+
+      {series && series.points.length > 0 && (
+        <Card>
+          <p className="text-sm text-slate-400 mb-1">มูลค่าพอร์ต vs เงินต้น (ราคาปิดจริงจากแคช)</p>
+          <ValueVsPrincipalChart data={series.points.map((p) => ({ date: p.date, value: p.valueThb.toNumber(), principal: p.principalThb.toNumber() }))} />
+          <DataLabel>ไม่รวมเงินสด • วันที่ไม่มีราคา/เรตครบจะไม่แสดง{series.skipped.length ? ` (ข้าม ${series.skipped.length} วัน)` : ""} • เรตที่ยกมาจากวันก่อนหน้าถูกใช้เมื่อไม่มีเรตวันนั้น (ไม่เกิน 5 วัน)</DataLabel>
+        </Card>
+      )}
+      {heldIds.length > 0 && (!series || series.points.length === 0) && <Notice>ยังไม่มีราคาปิดย้อนหลัง/เรต USD-THB ในแคช จึงยังไม่แสดงกราฟมูลค่า (ไม่แต่งตัวเลข) — ต้องตั้งค่า API key และให้งานตามรอบทำงานก่อน</Notice>}
+
+      {bySector.size > 0 && (
+        <Card>
+          <p className="text-sm text-slate-400 mb-2">สัดส่วนตามกลุ่มอุตสาหกรรม (sector)</p>
+          {[...bySector.entries()].sort((a, b) => b[1].cmp(a[1])).map(([k, v]) => (
+            <div key={k} className="flex justify-between text-sm py-0.5"><span>{k}</span><span className="num">{fmtMoney(ratio(v, totalHeld)!.mul(100))}%</span></div>
+          ))}
+          <DataLabel>sector มาจากช่องที่ผู้ใช้ระบุในสินทรัพย์ ไม่ได้ดึงจากภายนอก</DataLabel>
+        </Card>
+      )}
 
       {chart.length > 0 && (
         <Card>
