@@ -28,16 +28,20 @@ export default async function Home() {
   const heldIds = held.map((x) => x.assetId);
   const closes = new Map<string, { date: string; close: string }[]>();
   const dateSet = new Set<string>();
-  for (const id of heldIds) {
-    const b = await readCachedBars(supabase, sym(id));
+  const [barsList, fxHistory, plans] = await Promise.all([
+    Promise.all(heldIds.map((id) => readCachedBars(supabase, sym(id)))),
+    readFxHistory(supabase),
+    loadPlans(supabase, state),
+  ]);
+  heldIds.forEach((id, i) => {
+    const b = barsList[i];
     if (b) { closes.set(id, b.bars.map((x) => ({ date: x.date, close: x.close }))); b.bars.forEach((x) => dateSet.add(x.date)); }
-  }
+  });
   const firstTx = state.transactions.filter((t) => !t.deleted_at).map((t) => t.executed_at.slice(0, 10)).sort()[0];
   const dates = [...dateSet].filter((d) => firstTx && d >= firstTx).sort().slice(-400);
   const series = dates.length && heldIds.length
-    ? portfolioSeries({ transactions: state.transactions.map(toLedgerTx), corporateActions: state.corporate_actions.map(toLedgerCa), method: state.portfolio.cost_method, dates, closes, fx: await readFxHistory(supabase) })
+    ? portfolioSeries({ transactions: state.transactions.map(toLedgerTx), corporateActions: state.corporate_actions.map(toLedgerCa), method: state.portfolio.cost_method, dates, closes, fx: fxHistory })
     : null;
-  const plans = await loadPlans(supabase, state);
   const nextPlan = plans.filter((p) => p.plan.active && p.next).sort((a, b) => a.next!.localeCompare(b.next!))[0];
   const bySector = new Map<string, import("@/lib/money").Dec>();
   for (const x of held) { if (!x.valueThb) continue; const sec = state.assets.find((a) => a.id === x.assetId)?.sector ?? "ไม่ระบุ"; bySector.set(sec, (bySector.get(sec) ?? ZERO).plus(x.valueThb)); }
